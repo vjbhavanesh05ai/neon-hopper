@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Neon Hopper - 2D Jump Game</title>
   <style>
     * {
@@ -10,6 +10,8 @@
       margin: 0;
       padding: 0;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     body {
@@ -21,82 +23,96 @@
       align-items: center;
       justify-content: center;
       min-height: 100vh;
+      min-height: 100dvh;
+      padding: 12px;
       overflow: hidden;
+      touch-action: manipulation;
     }
 
     h1 {
-      font-size: 2rem;
+      font-size: clamp(1.3rem, 5vw, 2rem);
       margin-bottom: 10px;
       letter-spacing: 2px;
       color: #38bdf8;
       text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+      text-align: center;
     }
 
     .game-container {
       position: relative;
+      width: 100%;
+      max-width: 800px;
+      aspect-ratio: 2 / 1;
       border: 3px solid #334155;
       border-radius: 12px;
       overflow: hidden;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      background: linear-gradient(to bottom, #1e293b, #0f172a);
     }
 
     canvas {
       display: block;
-      background: linear-gradient(to bottom, #1e293b, #0f172a);
+      width: 100%;
+      height: 100%;
+      touch-action: none;
     }
 
     .ui-overlay {
       position: absolute;
-      top: 15px;
-      left: 20px;
-      right: 20px;
+      top: 3%;
+      left: 2.5%;
+      right: 2.5%;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 1.1rem;
+      font-size: clamp(0.7rem, 2.8vw, 1.1rem);
       font-weight: bold;
       pointer-events: none;
     }
 
     .score-group {
       display: flex;
-      gap: 10px;
+      gap: clamp(4px, 1.5vw, 10px);
     }
 
     .score-box {
-      background: rgba(15, 23, 42, 0.65);
-      padding: 6px 14px;
+      background: rgba(15, 23, 42, 0.7);
+      padding: clamp(3px, 1vw, 6px) clamp(7px, 2vw, 14px);
       border-radius: 8px;
       border: 1px solid #334155;
+      white-space: nowrap;
     }
 
     .level-box {
       background: rgba(56, 189, 248, 0.15);
       color: #7dd3fc;
-      padding: 6px 14px;
+      padding: clamp(3px, 1vw, 6px) clamp(7px, 2vw, 14px);
       border-radius: 8px;
       border: 1px solid #0284c7;
+      white-space: nowrap;
     }
 
     #gameOverScreen {
       position: absolute;
       inset: 0;
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.88);
       display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 15px;
+      gap: clamp(8px, 2.5vw, 15px);
+      padding: 10px;
+      text-align: center;
     }
 
     #gameOverScreen h2 {
-      font-size: 2.5rem;
+      font-size: clamp(1.3rem, 6vw, 2.5rem);
       color: #f43f5e;
       text-shadow: 0 0 12px rgba(244, 63, 94, 0.6);
     }
 
     #gameOverScreen p {
-      font-size: 1.2rem;
+      font-size: clamp(0.9rem, 3.2vw, 1.2rem);
       color: #e2e8f0;
     }
 
@@ -104,8 +120,8 @@
       background: #38bdf8;
       color: #0f172a;
       border: none;
-      padding: 12px 28px;
-      font-size: 1.1rem;
+      padding: clamp(8px, 2vw, 12px) clamp(18px, 4vw, 28px);
+      font-size: clamp(0.9rem, 3vw, 1.1rem);
       font-weight: bold;
       border-radius: 8px;
       cursor: pointer;
@@ -118,25 +134,36 @@
     }
 
     button:active {
-      transform: scale(0.98);
+      transform: scale(0.96);
     }
 
     .instructions {
-      margin-top: 15px;
+      margin-top: 12px;
       color: #94a3b8;
-      font-size: 0.95rem;
+      font-size: clamp(0.78rem, 2.8vw, 0.95rem);
       text-align: center;
       max-width: 780px;
       line-height: 1.5;
+      padding: 0 6px;
     }
 
     .key {
       background: #1e293b;
       border: 1px solid #475569;
-      padding: 2px 8px;
+      padding: 1px 6px;
       border-radius: 4px;
       color: #f8fafc;
       font-weight: bold;
+    }
+
+    @media (max-width: 600px) {
+      .desktop-only {
+        display: none;
+      }
+      .game-container {
+        border-width: 2px;
+        border-radius: 10px;
+      }
     }
   </style>
 </head>
@@ -163,8 +190,8 @@
   </div>
 
   <p class="instructions">
-    Press <span class="key">Space</span>, <span class="key">↑</span>, <span class="key">W</span>, or <strong>Tap / Click</strong> to Jump (Double Jump Enabled!)<br>
-    Higher scores unlock new obstacle patterns: <strong>Double Pillars</strong>, <strong>Flying Drones</strong>, <strong>Bouncing Blocks</strong> &amp; <strong>Tall Walls</strong>.
+    <span class="desktop-only">Press <span class="key">Space</span>, <span class="key">↑</span>, <span class="key">W</span>, or </span><strong>Tap anywhere on the game</strong> to Jump (Double Jump Enabled!)<br>
+    Higher scores unlock new patterns: <strong>Double Pillars</strong>, <strong>Flying Drones</strong>, <strong>Bouncing Blocks</strong> &amp; <strong>Tall Walls</strong>.
   </p>
 
   <script>
@@ -261,7 +288,6 @@
         ctx.fillStyle = this.color;
 
         if (this.type === 'drone') {
-          // Diamond-ish flying drone
           ctx.beginPath();
           ctx.roundRect(this.x, this.y, this.width, this.height, 10);
           ctx.fill();
@@ -292,7 +318,6 @@
     function spawnObstaclePattern() {
       const rand = Math.random();
 
-      // Stage 1 (Score 0-9): Basic blocks & occasional small double
       if (stage === 1) {
         if (rand < 0.7) {
           obstacles.push(new Obstacle({
@@ -301,13 +326,10 @@
             color: '#f43f5e'
           }));
         } else {
-          // Easy twin low blocks
           obstacles.push(new Obstacle({ width: 22, height: 32, color: '#f43f5e' }));
           obstacles.push(new Obstacle({ x: canvas.width + 42, width: 22, height: 42, color: '#fb7185' }));
         }
-      }
-      // Stage 2 (Score 10-24): Adds tall double-jump walls & low flying drones
-      else if (stage === 2) {
+      } else if (stage === 2) {
         if (rand < 0.35) {
           obstacles.push(new Obstacle({
             width: 28,
@@ -315,7 +337,6 @@
             color: '#e11d48'
           }));
         } else if (rand < 0.7) {
-          // Flying drone at jump height
           obstacles.push(new Obstacle({
             width: 42,
             height: 24,
@@ -325,15 +346,11 @@
             speedMult: 1.15
           }));
         } else {
-          // Staggered double blocks
           obstacles.push(new Obstacle({ width: 24, height: 38, color: '#f43f5e' }));
           obstacles.push(new Obstacle({ x: canvas.width + 130, width: 26, height: 58, color: '#fb7185' }));
         }
-      }
-      // Stage 3+ (Score 25+): Full chaos — bouncers, combo gates, fast drones & triple clusters
-      else {
+      } else {
         if (rand < 0.25) {
-          // Bouncing obstacle
           obstacles.push(new Obstacle({
             width: 30,
             height: 30,
@@ -342,7 +359,6 @@
             speedMult: 1.05
           }));
         } else if (rand < 0.5) {
-          // Ground block + high drone combo
           obstacles.push(new Obstacle({ width: 28, height: 45, color: '#f43f5e' }));
           obstacles.push(new Obstacle({
             x: canvas.width + 150,
@@ -354,12 +370,10 @@
             speedMult: 1.2
           }));
         } else if (rand < 0.75) {
-          // Staircase pattern (low -> mid -> high)
           obstacles.push(new Obstacle({ width: 22, height: 32, color: '#fb7185' }));
           obstacles.push(new Obstacle({ x: canvas.width + 115, width: 24, height: 58, color: '#f43f5e' }));
           obstacles.push(new Obstacle({ x: canvas.width + 230, width: 26, height: 85, color: '#e11d48' }));
         } else {
-          // Fast twin drones at different heights
           obstacles.push(new Obstacle({
             width: 38,
             height: 22,
@@ -380,7 +394,6 @@
         }
       }
 
-      // Tighter spawn intervals as score/speed rises
       const baseMin = Math.max(48, 92 - stage * 12);
       const baseMax = Math.max(70, 130 - stage * 14);
       nextSpawnDelay = baseMin + Math.random() * (baseMax - baseMin);
@@ -397,7 +410,6 @@
         stageEl.textContent = stage;
         showStageBanner(`STAGE ${stage}!`);
       }
-      // Smoothly ramp game speed with score
       gameSpeed = Math.min(13.5, 6 + score * 0.14);
     }
 
@@ -554,7 +566,8 @@
       }
     });
 
-    canvas.addEventListener('pointerdown', () => {
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       if (!isGameOver) {
         player.jump();
       }
