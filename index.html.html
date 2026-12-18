@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neon Hopper - 2D Jump Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 10px;
+      letter-spacing: 2px;
+      color: #38bdf8;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+    }
+
+    .game-container {
+      position: relative;
+      border: 3px solid #334155;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    canvas {
+      display: block;
+      background: linear-gradient(to bottom, #1e293b, #0f172a);
+    }
+
+    .ui-overlay {
+      position: absolute;
+      top: 15px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 1.1rem;
+      font-weight: bold;
+      pointer-events: none;
+    }
+
+    .score-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    .score-box {
+      background: rgba(15, 23, 42, 0.65);
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+    }
+
+    .level-box {
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid #0284c7;
+    }
+
+    #gameOverScreen {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 15px;
+    }
+
+    #gameOverScreen h2 {
+      font-size: 2.5rem;
+      color: #f43f5e;
+      text-shadow: 0 0 12px rgba(244, 63, 94, 0.6);
+    }
+
+    #gameOverScreen p {
+      font-size: 1.2rem;
+      color: #e2e8f0;
+    }
+
+    button {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      padding: 12px 28px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+
+    button:hover {
+      background: #7dd3fc;
+      transform: scale(1.05);
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .instructions {
+      margin-top: 15px;
+      color: #94a3b8;
+      font-size: 0.95rem;
+      text-align: center;
+      max-width: 780px;
+      line-height: 1.5;
+    }
+
+    .key {
+      background: #1e293b;
+      border: 1px solid #475569;
+      padding: 2px 8px;
+      border-radius: 4px;
+      color: #f8fafc;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>NEON HOPPER</h1>
+
+  <div class="game-container">
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+
+    <div class="ui-overlay">
+      <div class="score-group">
+        <div class="score-box">Score: <span id="score">0</span></div>
+        <div class="level-box">Stage: <span id="stage">1</span></div>
+      </div>
+      <div class="score-box">Best: <span id="highScore">0</span></div>
+    </div>
+
+    <div id="gameOverScreen">
+      <h2>GAME OVER</h2>
+      <p>Your Score: <span id="finalScore">0</span></p>
+      <button id="restartBtn">Play Again</button>
+    </div>
+  </div>
+
+  <p class="instructions">
+    Press <span class="key">Space</span>, <span class="key">↑</span>, <span class="key">W</span>, or <strong>Tap / Click</strong> to Jump (Double Jump Enabled!)<br>
+    Higher scores unlock new obstacle patterns: <strong>Double Pillars</strong>, <strong>Flying Drones</strong>, <strong>Bouncing Blocks</strong> &amp; <strong>Tall Walls</strong>.
+  </p>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const stageEl = document.getElementById('stage');
+    const highScoreEl = document.getElementById('highScore');
+    const finalScoreEl = document.getElementById('finalScore');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const GROUND_Y = 340;
+    const GRAVITY = 0.65;
+    const JUMP_FORCE = -13;
+
+    let gameSpeed = 6;
+    let score = 0;
+    let stage = 1;
+    let highScore = localStorage.getItem('neonHopperHighScore') || 0;
+    highScoreEl.textContent = highScore;
+
+    let isGameOver = false;
+    let animationId;
+    let spawnTimer = 0;
+    let nextSpawnDelay = 85;
+    let obstacles = [];
+    let particles = [];
+    let floatingText = null;
+
+    const player = {
+      x: 90,
+      y: GROUND_Y - 40,
+      width: 36,
+      height: 40,
+      vy: 0,
+      jumpsLeft: 2,
+      color: '#38bdf8',
+
+      draw() {
+        ctx.save();
+        ctx.shadowColor = this.color;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.roundRect(this.x, this.y, this.width, this.height, 8);
+        ctx.fill();
+
+        // Eye detail
+        ctx.fillStyle = '#0f172a';
+        ctx.shadowBlur = 0;
+        ctx.fillRect(this.x + 22, this.y + 10, 6, 6);
+        ctx.restore();
+      },
+
+      update() {
+        this.vy += GRAVITY;
+        this.y += this.vy;
+
+        if (this.y + this.height >= GROUND_Y) {
+          this.y = GROUND_Y - this.height;
+          this.vy = 0;
+          this.jumpsLeft = 2;
+        }
+      },
+
+      jump() {
+        if (this.jumpsLeft > 0 && !isGameOver) {
+          this.vy = JUMP_FORCE;
+          this.jumpsLeft--;
+          createParticles(this.x + this.width / 2, this.y + this.height, '#38bdf8', 8);
+        }
+      }
+    };
+
+    class Obstacle {
+      constructor({ x = canvas.width, width, height, y, color = '#f43f5e', type = 'ground', speedMult = 1 }) {
+        this.x = x;
+        this.width = width;
+        this.height = height;
+        this.baseY = y !== undefined ? y : GROUND_Y - height;
+        this.y = this.baseY;
+        this.color = color;
+        this.type = type;
+        this.speedMult = speedMult;
+        this.phase = Math.random() * Math.PI * 2;
+        this.passed = false;
+      }
+
+      draw() {
+        ctx.save();
+        ctx.shadowColor = this.color;
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = this.color;
+
+        if (this.type === 'drone') {
+          // Diamond-ish flying drone
+          ctx.beginPath();
+          ctx.roundRect(this.x, this.y, this.width, this.height, 10);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.shadowBlur = 0;
+          ctx.fillRect(this.x + 8, this.y + 8, 8, 5);
+        } else {
+          ctx.beginPath();
+          ctx.roundRect(this.x, this.y, this.width, this.height, 6);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      update() {
+        this.x -= gameSpeed * this.speedMult;
+
+        if (this.type === 'bouncer') {
+          this.phase += 0.08;
+          this.y = this.baseY - Math.abs(Math.sin(this.phase)) * 65;
+        } else if (this.type === 'drone') {
+          this.phase += 0.06;
+          this.y = this.baseY + Math.sin(this.phase) * 18;
+        }
+      }
+    }
+
+    function spawnObstaclePattern() {
+      const rand = Math.random();
+
+      // Stage 1 (Score 0-9): Basic blocks & occasional small double
+      if (stage === 1) {
+        if (rand < 0.7) {
+          obstacles.push(new Obstacle({
+            width: 26 + Math.random() * 18,
+            height: 36 + Math.random() * 34,
+            color: '#f43f5e'
+          }));
+        } else {
+          // Easy twin low blocks
+          obstacles.push(new Obstacle({ width: 22, height: 32, color: '#f43f5e' }));
+          obstacles.push(new Obstacle({ x: canvas.width + 42, width: 22, height: 42, color: '#fb7185' }));
+        }
+      }
+      // Stage 2 (Score 10-24): Adds tall double-jump walls & low flying drones
+      else if (stage === 2) {
+        if (rand < 0.35) {
+          obstacles.push(new Obstacle({
+            width: 28,
+            height: 75 + Math.random() * 25,
+            color: '#e11d48'
+          }));
+        } else if (rand < 0.7) {
+          // Flying drone at jump height
+          obstacles.push(new Obstacle({
+            width: 42,
+            height: 24,
+            y: GROUND_Y - 75 - Math.random() * 55,
+            color: '#f59e0b',
+            type: 'drone',
+            speedMult: 1.15
+          }));
+        } else {
+          // Staggered double blocks
+          obstacles.push(new Obstacle({ width: 24, height: 38, color: '#f43f5e' }));
+          obstacles.push(new Obstacle({ x: canvas.width + 130, width: 26, height: 58, color: '#fb7185' }));
+        }
+      }
+      // Stage 3+ (Score 25+): Full chaos — bouncers, combo gates, fast drones & triple clusters
+      else {
+        if (rand < 0.25) {
+          // Bouncing obstacle
+          obstacles.push(new Obstacle({
+            width: 30,
+            height: 30,
+            color: '#a855f7',
+            type: 'bouncer',
+            speedMult: 1.05
+          }));
+        } else if (rand < 0.5) {
+          // Ground block + high drone combo
+          obstacles.push(new Obstacle({ width: 28, height: 45, color: '#f43f5e' }));
+          obstacles.push(new Obstacle({
+            x: canvas.width + 150,
+            width: 44,
+            height: 24,
+            y: GROUND_Y - 95,
+            color: '#f59e0b',
+            type: 'drone',
+            speedMult: 1.2
+          }));
+        } else if (rand < 0.75) {
+          // Staircase pattern (low -> mid -> high)
+          obstacles.push(new Obstacle({ width: 22, height: 32, color: '#fb7185' }));
+          obstacles.push(new Obstacle({ x: canvas.width + 115, width: 24, height: 58, color: '#f43f5e' }));
+          obstacles.push(new Obstacle({ x: canvas.width + 230, width: 26, height: 85, color: '#e11d48' }));
+        } else {
+          // Fast twin drones at different heights
+          obstacles.push(new Obstacle({
+            width: 38,
+            height: 22,
+            y: GROUND_Y - 55,
+            color: '#f59e0b',
+            type: 'drone',
+            speedMult: 1.25
+          }));
+          obstacles.push(new Obstacle({
+            x: canvas.width + 140,
+            width: 42,
+            height: 24,
+            y: GROUND_Y - 125,
+            color: '#fbbf24',
+            type: 'drone',
+            speedMult: 1.25
+          }));
+        }
+      }
+
+      // Tighter spawn intervals as score/speed rises
+      const baseMin = Math.max(48, 92 - stage * 12);
+      const baseMax = Math.max(70, 130 - stage * 14);
+      nextSpawnDelay = baseMin + Math.random() * (baseMax - baseMin);
+    }
+
+    function showStageBanner(text) {
+      floatingText = { text, alpha: 1, y: 120 };
+    }
+
+    function updateStage() {
+      const newStage = score >= 45 ? 4 : score >= 25 ? 3 : score >= 10 ? 2 : 1;
+      if (newStage !== stage) {
+        stage = newStage;
+        stageEl.textContent = stage;
+        showStageBanner(`STAGE ${stage}!`);
+      }
+      // Smoothly ramp game speed with score
+      gameSpeed = Math.min(13.5, 6 + score * 0.14);
+    }
+
+    function createParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 6,
+          vy: (Math.random() - 0.5) * 6,
+          size: Math.random() * 4 + 2,
+          color,
+          life: 1
+        });
+      }
+    }
+
+    function updateParticles() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.03;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+        } else {
+          ctx.globalAlpha = p.life;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    function drawFloatingText() {
+      if (!floatingText) return;
+      ctx.save();
+      ctx.globalAlpha = floatingText.alpha;
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 36px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 14;
+      ctx.fillText(floatingText.text, canvas.width / 2, floatingText.y);
+      ctx.restore();
+
+      floatingText.y -= 0.6;
+      floatingText.alpha -= 0.015;
+      if (floatingText.alpha <= 0) floatingText = null;
+    }
+
+    function checkCollision(a, b) {
+      const padding = 5;
+      return (
+        a.x + padding < b.x + b.width - padding &&
+        a.x + a.width - padding > b.x + padding &&
+        a.y + padding < b.y + b.height - padding &&
+        a.y + a.height - padding > b.y + padding
+      );
+    }
+
+    function drawGround() {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, GROUND_Y, canvas.width, 4);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, GROUND_Y + 4, canvas.width, canvas.height - GROUND_Y);
+    }
+
+    function resetGame() {
+      score = 0;
+      stage = 1;
+      gameSpeed = 6;
+      obstacles = [];
+      particles = [];
+      floatingText = null;
+      spawnTimer = 0;
+      nextSpawnDelay = 85;
+      isGameOver = false;
+      player.y = GROUND_Y - player.height;
+      player.vy = 0;
+      player.jumpsLeft = 2;
+      scoreEl.textContent = score;
+      stageEl.textContent = stage;
+      gameOverScreen.style.display = 'none';
+      gameLoop();
+    }
+
+    function endGame() {
+      isGameOver = true;
+      cancelAnimationFrame(animationId);
+      createParticles(player.x + player.width / 2, player.y + player.height / 2, '#f43f5e', 20);
+      finalScoreEl.textContent = score;
+
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('neonHopperHighScore', highScore);
+        highScoreEl.textContent = highScore;
+      }
+
+      gameOverScreen.style.display = 'flex';
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawGround();
+
+      player.update();
+      player.draw();
+
+      spawnTimer++;
+      if (spawnTimer >= nextSpawnDelay) {
+        spawnObstaclePattern();
+        spawnTimer = 0;
+      }
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+        obs.update();
+        obs.draw();
+
+        if (checkCollision(player, obs)) {
+          endGame();
+          return;
+        }
+
+        if (!obs.passed && obs.x + obs.width < player.x) {
+          obs.passed = true;
+          score++;
+          scoreEl.textContent = score;
+          updateStage();
+        }
+
+        if (obs.x + obs.width < -50) {
+          obstacles.splice(i, 1);
+        }
+      }
+
+      updateParticles();
+      drawFloatingText();
+      animationId = requestAnimationFrame(gameLoop);
+    }
+
+    // Controls
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        if (isGameOver) {
+          resetGame();
+        } else {
+          player.jump();
+        }
+      }
+    });
+
+    canvas.addEventListener('pointerdown', () => {
+      if (!isGameOver) {
+        player.jump();
+      }
+    });
+
+    restartBtn.addEventListener('click', resetGame);
+
+    // Start game
+    gameLoop();
+  </script>
+</body>
+</html>
